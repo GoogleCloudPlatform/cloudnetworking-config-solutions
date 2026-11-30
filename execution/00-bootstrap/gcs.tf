@@ -18,5 +18,9 @@ module "google_storage_bucket" {
   name       = var.gcs_bucket_name
   location   = var.gcs_bucket_location
   versioning = var.versioning
+  # IAM Conditions on the per-stage state grants (state_bucket_iam.tf) require
+  # uniform bucket-level access.
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
 }
 

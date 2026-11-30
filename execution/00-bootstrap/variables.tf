@@ -176,10 +176,22 @@ variable "producer_gke_administrator" {
   default     = [""]
 }
 
+variable "producer_bigquery_sa_name" {
+  type        = string
+  description = "Name of the service account to create for BigQuery producer stage."
+  default     = "producer-bigquery-sa"
+}
+
+variable "producer_bigquery_administrator" {
+  type        = list(string)
+  description = "List of BigQuery administrative members to be granted an IAM role. e.g. (group:my-group@example.com),(user:my-user@example.com)"
+  default     = [""]
+}
+
 variable "producer_connectivity_sa_name" {
   type        = string
   description = "Name of the service account to create for producer connectivity stage."
-  default     = "producer_connectivity_sa"
+  default     = "producer-connectivity-sa"
 }
 
 variable "producer_connectivity_administrator" {
@@ -294,4 +306,11 @@ variable "nsi_administrator" {
   type        = list(string)
   description = "List of Network Security Integration administrative members to be granted an IAM role. e.g. (group:my-group@example.com),(user:my-user@example.com)"
   default     = [""]
+}
+
+variable "tf_state_prefixes" {
+  type        = map(list(string))
+  description = "GCS backend prefixes holding each stage's Terraform state in the bootstrap bucket, keyed by stage service account (see `default_tf_state_prefixes` in state_bucket_iam.tf for the keys and defaults). Each stage service account can only read and write objects under its own prefixes, so these must match the `prefix` in the `backend \"gcs\"` block of every stage's provider.tf. Entries here replace the default for that key."
+  default     = {}
+  nullable    = false
 }

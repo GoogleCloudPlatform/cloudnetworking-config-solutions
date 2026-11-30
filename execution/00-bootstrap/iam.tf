@@ -33,11 +33,6 @@ module "organization" {
       "roles/serviceusage.serviceUsageAdmin",
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -64,11 +59,6 @@ module "networking" {
       "roles/cloudsql.viewer"
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -90,11 +80,6 @@ module "dns_managed_zones" {
     (var.network_serviceproject_id) = [
       "roles/dns.admin",
       "roles/compute.networkUser"
-    ]
-  }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }
@@ -120,11 +105,6 @@ module "dns_response_policy" {
       "roles/compute.networkUser"
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -132,10 +112,9 @@ module "dns_response_policy" {
 *********************************************/
 
 module "security" {
-  source          = "github.com/GoogleCloudPlatform/cloud-foundation-fabric//modules/iam-service-account?ref=v31.1.0"
-  project_id      = var.bootstrap_project_id
-  organization_id = var.organization_id
-  name            = var.security_sa_name
+  source     = "github.com/GoogleCloudPlatform/cloud-foundation-fabric//modules/iam-service-account?ref=v31.1.0"
+  project_id = var.bootstrap_project_id
+  name       = var.security_sa_name
   iam = {
     "roles/iam.serviceAccountTokenCreator" = var.security_administrator
   }
@@ -151,11 +130,6 @@ module "security" {
       "roles/compute.orgFirewallPolicyAdmin",
       "roles/resourcemanager.organizationViewer",
       "roles/networksecurity.securityProfileAdmin",
-    ]
-  }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }
@@ -176,11 +150,6 @@ module "cloudsql_producer" {
       "roles/cloudsql.admin"
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -197,11 +166,6 @@ module "alloydb_producer" {
   iam_project_roles = {
     (var.network_serviceproject_id) = [
       "roles/alloydb.admin"
-    ]
-  }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }
@@ -222,11 +186,6 @@ module "mrc_producer" {
       "roles/redis.admin"
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -243,11 +202,6 @@ module "vertex_producer" {
   iam_project_roles = {
     (var.network_serviceproject_id) = [
       "roles/aiplatform.admin"
-    ]
-  }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }
@@ -267,15 +221,31 @@ module "gke_producer" {
     (var.network_serviceproject_id) = [
       "roles/container.admin",
       "roles/compute.instanceAdmin",
-      "roles/iam.serviceAccountAdmin",
+      "roles/iam.serviceAccountCreator",
       "roles/iam.serviceAccountUser",
-      "roles/resourcemanager.projectIamAdmin",
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
+}
+
+# The GKE module creates a node service account for each cluster and grants it
+# these roles in the service project. The GKE producer stage may grant or revoke
+# only these roles, so it can't give itself or anyone else broader access.
+locals {
+  gke_node_service_account_roles = [
+    "roles/container.defaultNodeServiceAccount",
+    "roles/monitoring.metricWriter",
+    "roles/stackdriver.resourceMetadata.writer",
+  ]
+}
+
+resource "google_project_iam_member" "gke_producer_node_service_account_roles" {
+  project = var.network_serviceproject_id
+  role    = "roles/resourcemanager.projectIamAdmin"
+  member  = module.gke_producer.iam_email
+  condition {
+    title       = "gke-node-service-account-roles-only"
+    description = "Allows granting only the roles that the GKE module gives its node service account."
+    expression  = "api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(${jsonencode(local.gke_node_service_account_roles)})"
   }
 }
 
@@ -284,22 +254,15 @@ module "gke_producer" {
 *************************************************/
 
 module "bigquery_producer" {
-  source     = "github.com/GoogleCloudPlatform/cloud-foundation-fabric//modules/iam-service-account?ref=v42.0.0"
-  project_id = var.project_id
-  name       = var.producer_bq_sa_name
+  source     = "github.com/GoogleCloudPlatform/cloud-foundation-fabric//modules/iam-service-account?ref=v31.1.0"
+  project_id = var.bootstrap_project_id
+  name       = var.producer_bigquery_sa_name
   iam = {
-    "roles/iam.serviceAccountTokenCreator" = var.producer_bq_administrator
+    "roles/iam.serviceAccountTokenCreator" = var.producer_bigquery_administrator
   }
-
   iam_project_roles = {
-    (var.project_id) = [
+    (var.network_serviceproject_id) = [
       "roles/bigquery.admin"
-    ]
-  }
-
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }
@@ -321,11 +284,6 @@ module "producer_connectivity" {
     ]
     (var.network_serviceproject_id) = [
       "roles/cloudsql.viewer",
-    ]
-  }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }
@@ -350,11 +308,6 @@ module "gce_consumer" {
       "roles/iam.serviceAccountUser",
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -375,11 +328,6 @@ module "cloudrun_consumer" {
     (var.network_serviceproject_id) = [
       "roles/iam.serviceAccountUser",
       "roles/run.admin"
-    ]
-  }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }
@@ -404,11 +352,6 @@ module "mig_consumer" {
       "roles/iam.serviceAccountUser",
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -431,11 +374,6 @@ module "workbench_consumer" {
       "roles/notebooks.admin",        // Grant access to Notebooks resources
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -452,11 +390,6 @@ module "consumer_load_balancing" {
   iam_project_roles = {
     (var.network_hostproject_id) = [
       "roles/compute.loadBalancerAdmin"
-    ]
-  }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }
@@ -484,11 +417,6 @@ module "consumer_vpc_access_connector" {
       # also need 'roles/compute.networkUser' on the Host Project or specific subnets.
       # Test if networkViewer is sufficient first.
       # "roles/compute.networkUser",
-    ]
-  }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }
@@ -519,11 +447,6 @@ module "appengine_consumer" {
       "roles/vpcaccess.user",           // VPC access connector User
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -546,11 +469,6 @@ module "umig_consumer" {
       "roles/iam.serviceAccountUser",
     ]
   }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
-    ]
-  }
 }
 
 /********************************************
@@ -558,10 +476,9 @@ module "umig_consumer" {
 *********************************************/
 
 module "network_security_integration" {
-  source          = "github.com/GoogleCloudPlatform/cloud-foundation-fabric//modules/iam-service-account?ref=v31.1.0"
-  project_id      = var.bootstrap_project_id
-  organization_id = var.organization_id
-  name            = var.nsi_sa_name
+  source     = "github.com/GoogleCloudPlatform/cloud-foundation-fabric//modules/iam-service-account?ref=v31.1.0"
+  project_id = var.bootstrap_project_id
+  name       = var.nsi_sa_name
   iam = {
     "roles/iam.serviceAccountTokenCreator" = var.nsi_administrator
   }
@@ -575,11 +492,6 @@ module "network_security_integration" {
     (var.organization_id) = [
       "roles/resourcemanager.organizationViewer",
       "roles/networksecurity.securityProfileAdmin",
-    ]
-  }
-  iam_storage_roles = {
-    (module.google_storage_bucket.name) = [
-      "roles/storage.objectAdmin"
     ]
   }
 }

@@ -16,6 +16,10 @@ Before deploying your GKE clusters, ensure you have the following:
 5. **IP Address Ranges:**  Reserved IP address ranges for your pods and services within the chosen subnetwork(s).
 6. **gcloud CLI:**  The Google Cloud SDK (`gcloud`) command-line tool installed. You'll use this to authenticate and manage your GCP resources. Download and install from here: [https://cloud.google.com/sdk/docs/install](https://cloud.google.com/sdk/docs/install)
 
+7. **Node service account permissions:** If you use the service account created by the `00-bootstrap` stage, it can create the cluster's node service account (`create_service_account = true`, the default) and grant it only `roles/container.defaultNodeServiceAccount`, `roles/monitoring.metricWriter` and `roles/stackdriver.resourceMetadata.writer`. It can't grant any other role or change service account IAM policies. As a result:
+    * With `grant_registry_access = true`, an administrator must grant the node service account `roles/artifactregistry.reader` (and `roles/storage.objectViewer` for Container Registry) on the registry projects, because this stage can't.
+    * `terraform destroy` fails when it tries to delete a node service account that this stage created, because this stage can't delete service accounts. An administrator must delete it, after which you can run `terraform state rm` on it and destroy again.
+
 ## Let's Get Started! 🚀
 
 This project uses YAML files to define cluster configurations, promoting modularity and ease of management. Here’s how to deploy your GKE clusters:
