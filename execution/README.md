@@ -48,6 +48,8 @@ The deployment is divided into seven logically isolated stages, each handled by 
           export TF_ORGANIZATION_PREFIX="<ENTER THE GCS PREFIX NAME HERE>"
           ```
 
+        If you created the bucket and service accounts with `00-bootstrap`, each stage's service account can only access its own state prefixes, so the prefix you choose here must be covered by `tf_state_prefixes` in `00-bootstrap`. See [Terraform State Access](00-bootstrap/README.md#terraform-state-access).
+
     2. **Populate Templates:**
 
         Use `sed` or a similar tool to replace placeholders in your `provider.tf.template` file with the environment variables:

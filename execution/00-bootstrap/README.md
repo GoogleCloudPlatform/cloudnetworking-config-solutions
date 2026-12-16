@@ -65,6 +65,48 @@ This minimal example includes only the essential fields required to execute the 
   ```
 
 
+## Terraform State Access
+
+All stages keep their Terraform state in the single bucket that this stage creates. Each stage service account can only create, read, update and delete objects under its own state prefixes, so one stage can't read another stage's secrets (for example database passwords or VPN shared secrets) or tamper with another stage's state. Listing the bucket is still allowed because the Terraform GCS backend needs it during `terraform init`; listing only returns object names.
+
+The prefixes come from `tf_state_prefixes`, keyed by stage service account. The defaults are:
+
+| Key | Default prefix |
+|-----|----------------|
+| `organization` | `organization` |
+| `networking` | `networking` |
+| `dns_managed_zones` | `dns_managed_zones` |
+| `dns_response_policy` | `dns_response_policy` |
+| `security` | `security` |
+| `cloudsql_producer` | `producer/cloudsql` |
+| `alloydb_producer` | `producer/alloydb` |
+| `mrc_producer` | `producer/mrc` |
+| `vertex_producer` | `producer/vertex` |
+| `gke_producer` | `producer/gke` |
+| `bigquery_producer` | `producer/bigquery` |
+| `producer_connectivity` | `producer_connectivity` |
+| `gce_consumer` | `consumer/gce` |
+| `cloudrun_consumer` | `consumer/cloudrun` |
+| `mig_consumer` | `consumer/mig` |
+| `workbench_consumer` | `consumer/workbench` |
+| `consumer_load_balancing` | `consumer_load_balancing` |
+| `consumer_vpc_access_connector` | `consumer/vpc_access_connector` |
+| `appengine_consumer` | `consumer/appengine` |
+| `umig_consumer` | `consumer/umig` |
+| `network_security_integration` | `network_security_integration` |
+
+The `prefix` in the `backend "gcs"` block of every stage's `provider.tf` must be one of its service account's prefixes, or be nested under one of them. For example, the security stages can use `security/alloydb`, `security/cloudsql` and so on, or you can list each prefix:
+
+```hcl
+tf_state_prefixes = {
+  security = ["security_alloydb_stage", "security_cloudsql_stage"]
+}
+```
+
+Two stages can't share a prefix or nest one inside the other; the plan fails if they do.
+
+**Upgrading an existing deployment:** before applying this version, set `tf_state_prefixes` to the prefixes your stages already use. Otherwise a stage whose prefix isn't covered gets `403` errors when it reads its state. This version also stops granting the GKE producer service account `roles/iam.serviceAccountAdmin` and unrestricted `roles/resourcemanager.projectIamAdmin`; see the GKE producer README.
+
 ## Important Considerations:
 
   * **Security**: Pay close attention to the permissions granted to the service accounts. Follow the principle of least privilege to minimize security risks.
@@ -138,8 +180,10 @@ This minimal example includes only the essential fields required to execute the 
 | <a name="input_producer_alloydb_sa_name"></a> [producer\_alloydb\_sa\_name](#input\_producer\_alloydb\_sa\_name) | Name of the service account to create for AlloyDB's producer stage. | `string` | `"producer-alloydb-sa"` | no |
 | <a name="input_producer_cloudsql_administrator"></a> [producer\_cloudsql\_administrator](#input\_producer\_cloudsql\_administrator) | List of Cloud SQL administrative members to be granted an IAM role. e.g. (group:my-group@example.com),(user:my-user@example.com) | `list(string)` | <pre>[<br/>  ""<br/>]</pre> | no |
 | <a name="input_producer_cloudsql_sa_name"></a> [producer\_cloudsql\_sa\_name](#input\_producer\_cloudsql\_sa\_name) | Name of the service account to create for CloudSQL's producer stage. | `string` | `"producer-cloudsql-sa"` | no |
+| <a name="input_producer_bigquery_administrator"></a> [producer\_bigquery\_administrator](#input\_producer\_bigquery\_administrator) | List of BigQuery administrative members to be granted an IAM role. e.g. (group:my-group@example.com),(user:my-user@example.com) | `list(string)` | <pre>[<br/>  ""<br/>]</pre> | no |
+| <a name="input_producer_bigquery_sa_name"></a> [producer\_bigquery\_sa\_name](#input\_producer\_bigquery\_sa\_name) | Name of the service account to create for BigQuery producer stage. | `string` | `"producer-bigquery-sa"` | no |
 | <a name="input_producer_connectivity_administrator"></a> [producer\_connectivity\_administrator](#input\_producer\_connectivity\_administrator) | List of Members to be granted an IAM role. e.g. (group:my-group@example.com),(user:my-user@example.com) | `list(string)` | <pre>[<br/>  ""<br/>]</pre> | no |
-| <a name="input_producer_connectivity_sa_name"></a> [producer\_connectivity\_sa\_name](#input\_producer\_connectivity\_sa\_name) | Name of the service account to create for producer connectivity stage. | `string` | `"producer_connectivity_sa"` | no |
+| <a name="input_producer_connectivity_sa_name"></a> [producer\_connectivity\_sa\_name](#input\_producer\_connectivity\_sa\_name) | Name of the service account to create for producer connectivity stage. | `string` | `"producer-connectivity-sa"` | no |
 | <a name="input_producer_gke_administrator"></a> [producer\_gke\_administrator](#input\_producer\_gke\_administrator) | List of GKE administrative members to be granted an IAM role. e.g. (group:my-group@example.com),(user:my-user@example.com) | `list(string)` | <pre>[<br/>  ""<br/>]</pre> | no |
 | <a name="input_producer_gke_sa_name"></a> [producer\_gke\_sa\_name](#input\_producer\_gke\_sa\_name) | Name of the service account to create for GKE's producer stage. | `string` | `"producer-gke-sa"` | no |
 | <a name="input_producer_mrc_administrator"></a> [producer\_mrc\_administrator](#input\_producer\_mrc\_administrator) | List of MRC administrative members to be granted an IAM role. e.g. (group:my-group@example.com),(user:my-user@example.com) | `list(string)` | <pre>[<br/>  ""<br/>]</pre> | no |
@@ -148,6 +192,7 @@ This minimal example includes only the essential fields required to execute the 
 | <a name="input_producer_vertex_sa_name"></a> [producer\_vertex\_sa\_name](#input\_producer\_vertex\_sa\_name) | Name of the service account to create for Vertex AI's producer stage. | `string` | `"producer-vertex-sa"` | no |
 | <a name="input_security_administrator"></a> [security\_administrator](#input\_security\_administrator) | List of Members to be granted an IAM role. e.g. (group:my-group@example.com),(user:my-user@example.com) | `list(string)` | <pre>[<br/>  ""<br/>]</pre> | no |
 | <a name="input_security_sa_name"></a> [security\_sa\_name](#input\_security\_sa\_name) | Name of the service account to create for security stage. | `string` | `"security-sa"` | no |
+| <a name="input_tf_state_prefixes"></a> [tf\_state\_prefixes](#input\_tf\_state\_prefixes) | GCS backend prefixes holding each stage's Terraform state in the bootstrap bucket, keyed by stage service account. Each stage service account can only read and write objects under its own prefixes, so these must match the `prefix` in every stage's provider.tf. Entries here replace the default for that key. See [Terraform State Access](#terraform-state-access). | `map(list(string))` | `{}` | no |
 | <a name="input_versioning"></a> [versioning](#input\_versioning) | The Goocle Cloud storage bucket versioning. | `bool` | `true` | no |
 
 ## Outputs
